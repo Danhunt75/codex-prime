@@ -25,13 +25,6 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: worker/package-lock.json
-      - name: Préparer le verrou des dépendances de test
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Exporter le verrou pour relecture
-        run: |
-          echo R2_LOCKFILE_BEGIN
-          cat package-lock.json
-          echo R2_LOCKFILE_END
       - run: npm ci
       - run: npm test
       - run: npm run check

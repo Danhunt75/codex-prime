@@ -136,8 +136,11 @@ const application = (async () => {
     try {
       const session=await api('/session');connected=session.autorise===true;
       const data=await api('/outils');
+      // Preserve comments while the page and the existing Worker are deployed separately.
+      const commentaires=Array.isArray(data.commentaires)?data.commentaires:
+        (await Promise.all(data.outils.map(async tool=>(await api('/outils/'+tool.outilId+'/commentaires')).commentaires))).flat();
       commentsByTool=new Map();
-      for(const comment of data.commentaires){if(!commentsByTool.has(comment.outilId))commentsByTool.set(comment.outilId,[]);commentsByTool.get(comment.outilId).push(comment);}
+      for(const comment of commentaires){if(!commentsByTool.has(comment.outilId))commentsByTool.set(comment.outilId,[]);commentsByTool.get(comment.outilId).push(comment);}
       const savedTools=new Map(data.outils.map(tool=>[tool.outilId,tool]));
       if(data.outils.length) { tools=initialTools.map(tool=>savedTools.get(tool.outilId)||tool);status.textContent=`${tools.length} fiches chargées depuis R2. Connexion autorisée.`; }
       else { tools=initialTools;status.textContent='R2 est vide. Initialise la liste une seule fois ; les fiches existantes ne seront jamais remplacées.'; }

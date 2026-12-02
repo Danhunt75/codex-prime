@@ -13,7 +13,7 @@ async function eventually(predicate){
  const deadline=Date.now()+2000;
  while(!predicate()){if(Date.now()>deadline)assert.fail('Le résultat attendu n’est pas apparu.');await delay(5);}
 }
-async function mount(t,{authorized=true,custom=false,comment=false,commentsForEveryTool=false,partial=false}={}){
+async function mount(t,{authorized=true,custom=false,comment=false,commentsForEveryTool=false,partial=false,legacyAPI=false}={}){
  const env={DATA:new Bucket(),ALLOWED_ORIGIN:origin};
  const handler=createHandler({identity:async token=>{if(token!=='authorized')throw Object.assign(Error('Connexion requise'),{status:401});},turnstile:async token=>{assert.equal(token,'valid');}});
  const call=(path,method='GET',body)=>handler.fetch(new Request(origin+'/api'+path,{method,headers:{'Content-Type':'application/json','Cf-Access-Jwt-Assertion':'authorized'},...(body?{body:JSON.stringify(body)}:{})}),env);
@@ -31,7 +31,9 @@ async function mount(t,{authorized=true,custom=false,comment=false,commentsForEv
  globalThis.fetch=async(path,options={})=>{
   const url=new URL(path,origin);requests.push({path:url.pathname,method:options.method||'GET',body:options.body?JSON.parse(options.body):null});
   const headers=new Headers(options.headers);headers.set('Origin',origin);if(authorized&&url.origin===origin)headers.set('Cf-Access-Jwt-Assertion','authorized');
-  return handler.fetch(new Request(url,{...options,headers}),env);
+  const response=await handler.fetch(new Request(url,{...options,headers}),env);
+  if(legacyAPI&&url.pathname==='/api/outils'&&response.ok){const data=await response.json();delete data.commentaires;return new Response(JSON.stringify(data),{status:response.status,headers:response.headers});}
+  return response;
  };
  t.after(()=>{dom.window.close();for(const[key,descriptor]of originals){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}});
  const app=await import(new URL('../../outils-app.js?test='+(++serial),import.meta.url));await app.default;
@@ -87,4 +89,12 @@ test('une initialisation partielle garde les 31 outils visibles et peut être co
  document.getElementById('init-form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  await eventually(()=>document.getElementById('cloud-status').textContent.includes('1 fiches créées'));
  assert.equal(document.querySelectorAll('[data-outil-id] form').length,62);assert.equal(document.getElementById('init-tools').hidden,true);assert.deepEqual(await(await env.DATA.get('outils/outil-001.json')).json(),before);
+});
+
+test('la page lit aussi les commentaires au chargement avec le Worker existant avant son redéploiement',async t=>{
+ const{document,requests,texte}=await mount(t,{comment:true,legacyAPI:true});
+ assert.equal(document.querySelector('[data-outil-id="outil-001"] .comment p').textContent,texte);
+ assert.equal(document.querySelectorAll('[data-outil-id] form').length,62);
+ assert.equal(requests.filter(request=>request.path.endsWith('/commentaires')).length,31);
+ assert.equal(document.querySelector('[data-outil-id="outil-002"] .comment'),null);
 });

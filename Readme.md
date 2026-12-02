@@ -91,7 +91,7 @@ Le nom demandé dans la configuration par défaut est `codex-prime-api`. Le dép
 
 ## Chargement et conservation
 
-La lecture `GET /api/outils` renvoie les fiches et les commentaires ; ils sont chargés à l’ouverture de la page après connexion, sans attendre l’ouverture des sections. Chaque outil garde son formulaire et sa propre liste de commentaires. La recherche et les filtres restent disponibles.
+La lecture `GET /api/outils` renvoie les fiches et les commentaires ; ils sont chargés à l’ouverture de la page après connexion, sans attendre l’ouverture des sections. Pendant un déploiement séparé du site et du Worker, la page reconnaît aussi l’ancien format de réponse et lit immédiatement les commentaires par outil. Chaque outil garde son formulaire et sa propre liste de commentaires. La recherche et les filtres restent disponibles.
 
 Une initialisation partielle laisse les 31 outils visibles et peut être complétée avec le bouton d’initialisation. Le Worker crée uniquement les fiches manquantes : aucune donnée existante n’est remplacée. Changer un nom ou une URL ne change pas `outilId` et ne déplace aucun commentaire. Les conflits de version et d’ETag donnent 409.
 
@@ -102,3 +102,11 @@ La suite est exécutée en ligne par GitHub Actions avec Node.js 24. Elle couvre
 La lecture du compte Cloudflare a confirmé l’existence de `formation`, de `formation-s4-donnees-codex-prime`, du projet Pages `codex-prime` sur `main` avec Functions, ainsi que la présence des réglages Access et Turnstile dans le Worker. Aucune valeur secrète n’a été lue ni copiée dans Git. Cette présence ne prouve pas une connexion utilisateur réussie.
 
 Avant la mise en production, relire la pull request et vérifier ses contrôles. Le workflow manuel utilise l’environnement GitHub existant `formation` ; vérifier que son secret `CLOUDFLARE_API_TOKEN` et sa variable `CLOUDFLARE_ACCOUNT_ID` sont encore disponibles. Déployer le Worker corrigé puis la page et la Pages Function, et effectuer la recette de persistance sur le site. Ne pas lancer de réinitialisation forcée et ne supprimer aucun objet R2.
+
+## Contrôle Cloudflare des étapes 3 à 5
+
+Contrôle en lecture du 2 décembre 2026 : le bucket `formation-s4-donnees-codex-prime` est en classe Standard, localisation `WEUR`, juridiction `default`. Son accès `r2.dev` est désactivé et aucun domaine personnalisé public n’est configuré. `WEUR` ne signifie pas juridiction `eu` ; ne pas ajouter `jurisdiction: "eu"` à la liaison d’un bucket existant de juridiction différente.
+
+La liaison `DATA` du Worker `formation` pointe sur ce bucket. Le code publié de `formation` contient déjà l’API des outils, le stockage R2, la validation Access et Turnstile ; il ne s’agit pas du site Pages relié à GitHub. L’écart de nom avec le Worker `codex-prime-api` de l’énoncé est explicite et l’environnement de production garde `formation` pour conserver l’installation existante.
+
+Le widget Turnstile `codex-prime`, mode Managed, autorise exactement `codex-prime-crl.pages.dev`. Sa clé publique correspond à `outils-config.js`, l’action vaut `soumission` et le secret serveur est présent. Aucun de ces réglages n’a été modifié. La vérification d’un véritable parcours connecté reste à effectuer après déploiement.
