@@ -1,0 +1,25 @@
+import { before, after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { createTestHarness } from 'wrangler';
+import { createHandler } from '../index.js';
+const server=createTestHarness({workers:[{configPath:fileURLToPath(new URL('../wrangler.jsonc',import.meta.url))}]});
+before(async()=>{await server.listen();});
+after(async()=>{await server.close();});
+test('R2 émulé : initialisation sans écrasement, commentaires séparés, URL et conflit atomique',async()=>{
+ const worker=server.getWorker('codex-prime-api'),env=await worker.getEnv();
+ const handler=createHandler({identity:async()=>{},turnstile:async()=>{}});
+ const call=(path,method='GET',body)=>handler.fetch(new Request('https://worker.test/api'+path,{method,headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),env);
+ assert.equal((await(await call('/initialiser','POST',{})).json()).crees,31);
+ const tools=(await(await call('/outils')).json()).outils,a=tools[0],b=tools[1];
+ for(const texte of ['Premier commentaire R2','Deuxième commentaire R2'])assert.equal((await call('/outils/'+a.outilId+'/commentaires','POST',{texte})).status,201);
+ const comments=(await(await call('/outils')).json()).commentaires;assert.equal(comments.length,2);
+ const body={champs:{...a.champs,url:'https://example.org/url-changee'},version:a.version};
+ const responses=await Promise.all([call('/outils/'+a.outilId,'PUT',body),call('/outils/'+a.outilId,'PUT',body)]);assert.deepEqual(responses.map(response=>response.status).sort(),[200,409]);
+ assert.equal((await(await call('/initialiser','POST',{})).json()).crees,0);
+ const after=await(await call('/outils')).json();assert.equal(after.outils[0].champs.url,body.champs.url);assert.deepEqual(after.outils[1],b);assert.deepEqual(after.commentaires,comments);
+ assert.equal((await env.DATA.list({prefix:'commentaires/'+a.outilId+'/'})).objects.length,2);
+ assert.equal((await env.DATA.list({prefix:'commentaires/'+b.outilId+'/'})).objects.length,0);
+ const response=await worker.fetch('https://worker.test/api/outils');assert.equal(response.status,200);assert.equal((await response.json()).commentaires.length,2);
+ const refused=await worker.fetch('https://worker.test/api/initialiser',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(refused.status,503);
+});

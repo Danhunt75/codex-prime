@@ -4,7 +4,7 @@ Site HTML existant : https://codex-prime-crl.pages.dev/ — outils : https://cod
 
 ## État de l’exercice R2
 
-Le code est préparé dans `exercice-r2-outils`. Une préparation locale ou une PR ne prouve pas le stockage en production. L’intégration cloud doit encore être déployée et vérifiée dans le compte.
+Les fiches et les commentaires utilisent R2. La correction de l’étape 1 conserve les 31 outils, leurs identifiants, leurs liens et leurs filtres. Les contrôles automatisés ne remplacent pas la recette sur le site publié.
 
 - Worker : `formation`, https://formation.75000dia.workers.dev.
 - Bucket privé Standard : `formation-s4-donnees-codex-prime`, liaison `DATA`. Ne pas activer `r2.dev` ni de domaine public.
@@ -26,7 +26,7 @@ Seul le propriétaire autorisé peut modifier ou commenter. La consultation dire
    - `ACCESS_AUD` : audience exacte de l’application ;
    - `EDITOR_EMAIL` : sa propre adresse autorisée, saisie directement dans Cloudflare ;
    - `TURNSTILE_SECRET_KEY` : **Secret**, déjà ajouté dans l’interface. Aucune valeur secrète dans Git ou le chat.
-5. `ALLOWED_ORIGIN`, `TURNSTILE_HOSTNAME`, `TURNSTILE_ACTION` et la liaison `DATA` sont dans `worker/wrangler.toml`. `keep_vars = true` conserve les variables de l’interface lors des déploiements ; les secrets ne sont pas déclarés en clair.
+5. `ALLOWED_ORIGIN`, `TURNSTILE_HOSTNAME`, `TURNSTILE_ACTION` et la liaison `DATA` sont déclarés dans `worker/wrangler.jsonc`. L’environnement `production` conserve le Worker existant `formation` et son bucket. `keep_vars: true` conserve les autres variables du tableau de bord ; aucun secret n’est ajouté au code.
 6. Le site utilise une **Pages Function** `functions/api/[[path]].js` qui relaie uniquement au Worker connu et transmet le JWT Access injecté par Cloudflare. Elle permet une session de même origine sans stocker de jeton dans le navigateur. Vérifier que Pages déploie réellement les Functions depuis la racine du dépôt ; un simple hébergement de fichiers sans Functions ne suffit pas.
 7. Déployer le site puis le Worker ; cliquer **Se connecter** sur `outils.html`, effectuer la connexion Access puis revenir à la liste. Sans configuration valide, l’API refuse l’écriture (503/401/403). Ne pas contourner ce refus pour terminer l’exercice.
 
@@ -34,7 +34,7 @@ La clé publique du widget Managed est dans `outils-config.js`, liée au hostnam
 
 ## Déploiement depuis GitHub
 
-Conserver la publication Pages reliée au dépôt. Après relecture et fusion vers `main`, le workflow manuel **Tester et déployer le Worker de formation** installe avec `npm ci`, exécute les tests et compile avant déploiement. Les PR exécutent les contrôles sans déploiement. Les fichiers verrouillés sont versionnés.
+Conserver la publication Pages reliée au dépôt. Après relecture et fusion vers `main`, le workflow manuel **Tester et déployer l’API R2** installe avec `npm ci`, exécute les tests et compile avant déploiement. Les PR exécutent les contrôles sans déploiement. Les fichiers verrouillés sont versionnés.
 
 Créer l’environnement GitHub `formation`. Dans ses secrets/variables (ou au niveau dépôt) :
 
@@ -56,3 +56,57 @@ Le jeton de déploiement reste chez Cloudflare et dans GitHub Secrets ; le secre
 ## Tests de développement
 
 Dans `worker` : `npm ci`, `npm test`, `npm run check`. Ils peuvent tourner dans GitHub Actions, sans terminal local étudiant. Tests API avec R2 simulé : persistance, tous les champs, pagination, initialisation idempotente, commentaires distincts, refus sans mutation, concurrence simultanée, JWT cryptographique et Turnstile. Ces tests ne prouvent pas l’accès au bucket de production : les étapes ci-dessus restent nécessaires.
+
+## Organisation de l’étape 1
+
+```text
+codex-prime/
+├── Readme.md
+├── index.html
+├── outils.html
+├── outils-app.js
+├── outils-config.js
+├── worker/
+│   ├── index.js
+│   ├── wrangler.jsonc
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── src/
+│   │   ├── initial-tools.js
+│   │   └── champs.js
+│   └── test/
+├── functions/api/[[path]].js
+└── .github/workflows/deploy-worker.yml
+```
+
+Le nom demandé dans la configuration par défaut est `codex-prime-api`. Le déploiement de production utilise explicitement `--env production`, qui cible le Worker déjà existant `formation`. Son adresse, le relais Pages, la liaison DATA, le bucket et les réglages Access/Turnstile existants sont conservés. Ne pas supprimer ni recréer ces ressources.
+
+## Tous les champs réels
+
+- 25 outils de la source A : `numero`, `nom`, `url`, `categorie`, `description`, `source`, `dateVerification`.
+- 6 outils de la source B : `nom`, `url`, `etape`, `description`, `source`, `dateVerification`.
+- Métadonnées techniques : `outilId`, `groupe`, `version`, `updatedAt` et, après initialisation ou enregistrement, `typesChamps`. Elles ne sont pas proposées comme champs éditables.
+- Tous les champs supplémentaires déjà présents dans `champs` sont préremplis. Une case garde un booléen ; un nombre reste un nombre ; les listes, objets et valeurs null utilisent une saisie JSON qui garde leur type. Les dates sont conservées sous forme de chaînes ISO, format adapté au JSON, avec validation calendaire. Les anciens objets sans métadonnées de type restent lisibles. Un champ date vidé garde son type après enregistrement.
+- Limites serveur : 2 500 caractères par texte, 50 éléments par liste, 50 propriétés par objet, 5 niveaux d’imbrication et 16 Kio pour une requête JSON entière. Un commentaire est limité à 4 000 caractères. Les URL doivent utiliser HTTP ou HTTPS, sans identifiant ni mot de passe.
+
+## Chargement et conservation
+
+La lecture `GET /api/outils` renvoie les fiches et les commentaires ; ils sont chargés à l’ouverture de la page après connexion, sans attendre l’ouverture des sections. Pendant un déploiement séparé du site et du Worker, la page reconnaît aussi l’ancien format de réponse et lit immédiatement les commentaires par outil. Chaque outil garde son formulaire et sa propre liste de commentaires. La recherche et les filtres restent disponibles.
+
+Une initialisation partielle laisse les 31 outils visibles et peut être complétée avec le bouton d’initialisation. Le Worker crée uniquement les fiches manquantes : aucune donnée existante n’est remplacée. Changer un nom ou une URL ne change pas `outilId` et ne déplace aucun commentaire. Les conflits de version et d’ETag donnent 409.
+
+## Vérifications et réglages
+
+La suite est exécutée en ligne par GitHub Actions avec Node.js 24. Elle couvre notamment les 31 outils, leurs 62 formulaires (édition et commentaire), deux commentaires distincts par outil dans les jeux de test, les champs des deux groupes, les types personnalisés, les refus serveur, les conflits et le changement d’URL après création de commentaires. Le test du runtime emploie une R2 éphémère émulée par workerd ; il ne se connecte pas au bucket de production. jsdom est une dépendance de développement, sans framework ajouté au site.
+
+La lecture du compte Cloudflare a confirmé l’existence de `formation`, de `formation-s4-donnees-codex-prime`, du projet Pages `codex-prime` sur `main` avec Functions, ainsi que la présence des réglages Access et Turnstile dans le Worker. Aucune valeur secrète n’a été lue ni copiée dans Git. Cette présence ne prouve pas une connexion utilisateur réussie.
+
+Avant la mise en production, relire la pull request et vérifier ses contrôles. Le workflow manuel utilise l’environnement GitHub existant `formation` ; vérifier que son secret `CLOUDFLARE_API_TOKEN` et sa variable `CLOUDFLARE_ACCOUNT_ID` sont encore disponibles. Déployer le Worker corrigé puis la page et la Pages Function, et effectuer la recette de persistance sur le site. Ne pas lancer de réinitialisation forcée et ne supprimer aucun objet R2.
+
+## Contrôle Cloudflare des étapes 3 à 5
+
+Contrôle en lecture du 2 décembre 2026 : le bucket `formation-s4-donnees-codex-prime` est en classe Standard, localisation `WEUR`, juridiction `default`. Son accès `r2.dev` est désactivé et aucun domaine personnalisé public n’est configuré. `WEUR` ne signifie pas juridiction `eu` ; ne pas ajouter `jurisdiction: "eu"` à la liaison d’un bucket existant de juridiction différente.
+
+La liaison `DATA` du Worker `formation` pointe sur ce bucket. Le code publié de `formation` contient déjà l’API des outils, le stockage R2, la validation Access et Turnstile ; il ne s’agit pas du site Pages relié à GitHub. L’écart de nom avec le Worker `codex-prime-api` de l’énoncé est explicite et l’environnement de production garde `formation` pour conserver l’installation existante.
+
+Le widget Turnstile `codex-prime`, mode Managed, autorise exactement `codex-prime-crl.pages.dev`. Sa clé publique correspond à `outils-config.js`, l’action vaut `soumission` et le secret serveur est présent. Aucun de ces réglages n’a été modifié. La vérification d’un véritable parcours connecté reste à effectuer après déploiement.

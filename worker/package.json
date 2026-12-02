@@ -1,14 +1,23 @@
 {
-  "name": "formation",
+  "name": "codex-prime-api",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --config wrangler.jsonc",
     "test": "node --test test/*.test.js",
-    "check": "wrangler deploy --dry-run --outdir .build",
-    "deploy": "wrangler deploy"
+    "check": "wrangler deploy --config wrangler.jsonc --dry-run --outdir .build",
+    "deploy": "wrangler deploy --config wrangler.jsonc --env production",
+    "check:production": "wrangler deploy --config wrangler.jsonc --env production --dry-run --outdir .build-production"
   },
-  "dependencies": { "jose": "^6.1.0" },
-  "devDependencies": { "wrangler": "^4.0.0" }
+  "dependencies": {
+    "jose": "^6.1.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0",
+    "jsdom": "31.0.1"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  }
 }
