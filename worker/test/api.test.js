@@ -1,24 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPair, exportJWK, SignJWT, createLocalJWKSet } from 'jose';
-import { createHandler, verifyAccess, verifyTurnstile } from '../src/index.js';
+import { createHandler, verifyAccess, verifyTurnstile } from '../index.js';
 import initialTools from '../src/initial-tools.js';
 
 // Storage double implements atomic R2 preconditions, with small pages to exercise pagination.
-class Bucket {
-  data = new Map(); serial = 0;
-  async put(key, text, options = {}) {
-    const old = this.data.get(key); const c = options.onlyIf;
-    if(c?.etagDoesNotMatch === '*' && old) return null;
-    if(c?.etagMatches && old?.etag !== c.etagMatches) return null;
-    const object = {key, text, etag:String(++this.serial)};this.data.set(key,object);return object;
-  }
-  async get(key) { const o=this.data.get(key);return o ? {...o,json:async()=>JSON.parse(o.text)} : null; }
-  async list({prefix,cursor}) {
-    const all=[...this.data.keys()].filter(k=>k.startsWith(prefix)).sort();const start=Number(cursor||0);const keys=all.slice(start,start+7);const truncated=start+7<all.length;
-    return {objects:keys.map(key=>({key})),truncated,cursor:truncated?String(start+7):undefined};
-  }
-}
+import { Bucket } from './helpers.js';
 const origin='https://codex-prime-crl.pages.dev';
 function setup() {
  const env={DATA:new Bucket(),ALLOWED_ORIGIN:origin};
@@ -86,4 +73,44 @@ test('Turnstile vérifie le succès, le domaine et l’action côté serveur',as
   for(const result of [{success:false},{success:true,hostname:'other.test',action:'soumission'},{success:true,hostname:'site.test',action:'wrong'}]) {globalThis.fetch=async()=>Response.json(result);await assert.rejects(()=>verifyTurnstile('token',req,env),{status:403});}
   globalThis.fetch=async()=>Response.json({success:true,hostname:'site.test',action:'soumission'});await verifyTurnstile('token',req,env);
  } finally {globalThis.fetch=original;}
+});
+
+test('tous les champs du groupe B sont modifiables sans toucher au groupe A',async()=>{
+ const{call}=setup();await call('/initialiser','POST',initBody);
+ const before=(await(await call('/outils')).json()).outils;
+ const a=before.find(tool=>tool.groupe==='A'),b=before.find(tool=>tool.groupe==='B');
+ const changes={nom:'Outil B édité',url:'https://example.org/b',etape:'Vérification',description:'Usage B',source:'Source B corrigée',dateVerification:'2026-12-02'};
+ const response=await call('/outils/'+b.outilId,'PUT',updateBody(b,changes));assert.equal(response.status,200);assert.deepEqual((await response.json()).champs,changes);
+ const after=(await(await call('/outils')).json()).outils;assert.deepEqual(after.find(tool=>tool.outilId===a.outilId),a);assert.equal(after.find(tool=>tool.outilId===b.outilId).champs.etape,'Vérification');
+});
+test('les commentaires sont chargés et restent liés à A après changement de nom et d’URL',async()=>{
+ const{call,env}=setup();await call('/initialiser','POST',initBody);
+ const before=(await(await call('/outils')).json()).outils,a=before[0],b=before[1];
+ for(const texte of ['Commentaire A 1','Commentaire A 2'])assert.equal((await call('/outils/'+a.outilId+'/commentaires','POST',{texte,turnstileToken:'valid'})).status,201);
+ const comments=(await(await call('/outils')).json()).commentaires;assert.equal(comments.length,2);
+ const response=await call('/outils/'+a.outilId,'PUT',updateBody(a,{nom:'Nom changé après commentaires',url:'https://example.org/apres-commentaires'}));assert.equal(response.status,200);
+ const after=await(await call('/outils')).json();assert.deepEqual(after.commentaires,comments);assert.equal(after.outils[0].outilId,a.outilId);assert.deepEqual(after.outils[1],b);
+ assert.deepEqual((await(await call('/outils/'+a.outilId+'/commentaires')).json()).commentaires,comments);assert.equal((await(await call('/outils/'+b.outilId+'/commentaires')).json()).commentaires.length,0);
+ const unchanged=JSON.stringify([...env.DATA.data]);assert.equal((await(await call('/initialiser','POST',initBody)).json()).crees,0);assert.equal(JSON.stringify([...env.DATA.data]),unchanged);
+});
+test('les champs personnalisés gardent booléens, nombres, dates, listes et objets dans R2',async()=>{
+ const{call,env}=setup();await call('/initialiser','POST',initBody);
+ const a=await(await env.DATA.get('outils/outil-001.json')).json();
+ a.champs={...a.champs,actif:true,budget:12.5,echeance:'2026-12-15',tags:['a',true,3],options:{visible:true,niveaux:[1,2]},facultatif:null};
+ await env.DATA.put('outils/outil-001.json',JSON.stringify(a));
+ const changes={actif:false,budget:0,echeance:'',tags:['b',false,7],options:{visible:false,niveaux:[4,5]},facultatif:null};
+ const response=await call('/outils/outil-001','PUT',updateBody(a,changes));assert.equal(response.status,200);const saved=await response.json();
+ for(const[key,value]of Object.entries(changes))assert.deepEqual(saved.champs[key],value);
+ assert.equal(saved.typesChamps.echeance,'date');
+ const reloaded=(await(await call('/outils')).json()).outils[0];assert.deepEqual(reloaded,saved);
+ assert.equal((await call('/outils/outil-001','PUT',updateBody(reloaded,{echeance:'2026-12-31'}))).status,200);
+});
+test('types modifiés, dates et URL personnalisées invalides, champs perdus et longueurs excessives sont refusés sans écriture',async()=>{
+ const{call,env}=setup();await call('/initialiser','POST',initBody);
+ const a=await(await env.DATA.get('outils/outil-001.json')).json();a.champs={...a.champs,actif:true,budget:1,tags:['test'],echeance:'2026-12-15',documentationUrl:'https://example.org/doc'};
+ await env.DATA.put('outils/outil-001.json',JSON.stringify(a));const before=JSON.stringify([...env.DATA.data]);
+ for(const changes of [{actif:'false'},{budget:'1'},{tags:'test'},{tags:Array(51).fill('x')},{echeance:'2026-02-30'},{documentationUrl:'javascript:alert(1)'},{description:'x'.repeat(2501)}])assert.equal((await call('/outils/outil-001','PUT',updateBody(a,changes))).status,400);
+ const body=updateBody(a);delete body.champs.actif;assert.equal((await call('/outils/outil-001','PUT',body)).status,400);
+ assert.equal((await call('/outils/outil-001/commentaires','POST',{texte:'x'.repeat(4001),turnstileToken:'valid'})).status,400);
+ assert.equal(JSON.stringify([...env.DATA.data]),before);
 });

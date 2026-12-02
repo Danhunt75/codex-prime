@@ -1,9 +1,12 @@
-(async () => {
+import initialTools from './worker/src/initial-tools.js';
+import { typesChamps, validateChamps, MAX_FIELD_LENGTH } from './worker/src/champs.js';
+
+const application = (async () => {
   'use strict';
   const cfg = window.OUTILS_CONFIG;
   const isCloudflarePages = location.hostname === 'codex-prime-crl.pages.dev';
-  const initialTools = (await import('./worker/src/initial-tools.js')).default;
   let tools = initialTools;
+  let commentsByTool = new Map();
   let connected = false;
   const status = document.getElementById('cloud-status');
   const connect = document.getElementById('connect-link');
@@ -41,51 +44,61 @@
     return { get:()=>token, reset:()=>{token='';if(id!==undefined && box.isConnected) window.turnstile.reset(id);} };
   }
   function fieldsForm(tool) {
-    // Capture the version at opening/rendering; never silently adopt another tab's version.
-    const details = el('details'); details.append(el('summary','Modifier la fiche'));
-    const form = el('form'); form.className='tool-form';
-    const inputs = {};
-    for(const [key,value] of Object.entries(tool.champs)) {
-      const label=el('label',captions[key] || key);
-      const input=el(key==='description'?'textarea':'input');
-      if(input.tagName==='INPUT') input.type=key==='url'?'url':key==='dateVerification'?'date':'text';
-      input.name=key; input.value=value; input.maxLength=2500;
-      if(key==='nom'||key==='url') input.required=true;
-      label.append(input); form.append(label); inputs[key]=input;
+    const details=el('details'); details.append(el('summary','Modifier la fiche'));
+    const form=el('form',undefined,{'aria-label':'Modifier la fiche '+tool.champs.nom});form.className='tool-form';
+    const inputs={},types=typesChamps(tool);
+    for(const[key,value]of Object.entries(tool.champs)){
+      const type=types[key],structured=['array','object','null'].includes(type);
+      const label=el('label',captions[key]||key),input=el(key==='description'||structured?'textarea':'input');
+      if(input.tagName==='INPUT')input.type=type==='boolean'?'checkbox':type==='number'?'number':type==='url'?'url':type==='date'?'date':'text';
+      input.name=key;
+      if(type==='boolean')input.checked=value;else input.value=structured?JSON.stringify(value,null,2):value;
+      if(type==='number')input.step='any';
+      if(['string','url','date'].includes(type))input.maxLength=MAX_FIELD_LENGTH;
+      if(structured)label.append(el('small',' Saisir une valeur JSON en conservant son type (liste, objet ou null).'));
+      if(key==='nom'||key==='url')input.required=true;
+      label.append(input);form.append(label);inputs[key]=input;
     }
     details.append(form);
-    const check=widget(form); const submit=el('button','Enregistrer',{type:'submit'}); const message=el('p','',{role:'status'});
-    form.append(submit,message); details.append(form);
+    const check=widget(form),submit=el('button','Enregistrer',{type:'submit'}),message=el('p','',{role:'status'});
+    form.append(submit,message);
     form.addEventListener('submit',async event=>{
-      event.preventDefault(); submit.disabled=true;
-      try {
-        if(!check.get()) throw Error('Valide la vérification anti-robot.');
-        const champs=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value]));
-        await send(`/outils/${tool.outilId}`,'PUT',{champs,version:tool.version,turnstileToken:check.get()});
-        await load(); status.textContent='Fiche enregistrée dans R2. Les autres fiches sont conservées.';
-      } catch(error) { message.textContent=error.message; } finally { submit.disabled=false; check.reset(); }
+      event.preventDefault();submit.disabled=true;
+      try{
+        if(!check.get())throw Error('Valide la vérification anti-robot.');
+        const values=Object.fromEntries(Object.entries(inputs).map(([key,input])=>{
+          const type=types[key];
+          if(type==='boolean')return[key,input.checked];
+          if(type==='number'){if(!input.value.trim()||!Number.isFinite(Number(input.value)))throw Error('Nombre invalide : '+key+'.');return[key,Number(input.value)];}
+          if(['array','object','null'].includes(type)){try{return[key,JSON.parse(input.value)];}catch{throw Error('JSON invalide : '+key+'.');}}
+          return[key,input.value];
+        }));
+        const champs=validateChamps(values,tool);
+        await send('/outils/'+tool.outilId,'PUT',{champs,version:tool.version,turnstileToken:check.get()});
+        await load();status.textContent='Fiche enregistrée dans R2. Les autres fiches sont conservées.';
+      }catch(error){message.textContent=error.message;}finally{submit.disabled=false;check.reset();}
     });
     return details;
   }
   function commentsUI(tool) {
-    const details=el('details'); details.append(el('summary','Commentaires / ajouter un commentaire'));
-    const list=el('div','Ouvre cette section pour charger les commentaires.'); details.append(list);
-    async function refresh() {
-      try {
-        const {commentaires}=await api(`/outils/${tool.outilId}/commentaires`);
-        list.replaceChildren();
-        if(!commentaires.length) list.textContent='Aucun commentaire enregistré.';
-        for(const c of commentaires) { const item=el('article'); item.className='comment'; item.append(el('p',c.texte),el('small',new Date(c.date).toLocaleString('fr-FR'))); list.append(item); }
-      } catch(error) { list.textContent=error.message; }
+    const details=el('details');details.append(el('summary','Commentaires / Ajouter un commentaire'));
+    const list=el('div');details.append(list);
+    function show(commentaires){
+      list.replaceChildren();if(!commentaires.length)list.textContent='Aucun commentaire enregistré.';
+      for(const comment of commentaires){const item=el('article');item.className='comment';item.append(el('p',comment.texte),el('small',new Date(comment.date).toLocaleString('fr-FR')));list.append(item);}
     }
-    details.addEventListener('toggle',()=>{if(details.open)refresh();});
-    if(connected && tool.version) {
-      const form=el('form'); const label=el('label','Ton commentaire'); const input=el('textarea'); input.required=true; input.maxLength=4000; label.append(input);form.append(label);
-      details.append(form);
-      const check=widget(form);const button=el('button','Ajouter',{type:'submit'});const message=el('p','',{role:'status'});form.append(button,message);details.append(form);
+    show(commentsByTool.get(tool.outilId)||[]);
+    async function refresh(){
+      try{const{commentaires}=await api('/outils/'+tool.outilId+'/commentaires');commentsByTool.set(tool.outilId,commentaires);show(commentaires);}
+      catch(error){list.textContent=error.message;}
+    }
+    if(connected&&tool.version){
+      const form=el('form',undefined,{'aria-label':'Ajouter un commentaire pour '+tool.champs.nom});form.className='tool-form';
+      const label=el('label','Ton commentaire'),input=el('textarea');input.name='texte';input.required=true;input.maxLength=4000;label.append(input);form.append(label);details.append(form);
+      const check=widget(form),button=el('button','Ajouter',{type:'submit'}),message=el('p','',{role:'status'});form.append(button,message);
       form.addEventListener('submit',async event=>{
         event.preventDefault();button.disabled=true;message.textContent='Enregistrement…';
-        try { if(!check.get())throw Error('Valide la vérification anti-robot.'); await send(`/outils/${tool.outilId}/commentaires`,'POST',{texte:input.value,turnstileToken:check.get()});input.value='';message.textContent='Commentaire enregistré dans R2.';await refresh(); }
+        try{if(!check.get())throw Error('Valide la vérification anti-robot.');await send('/outils/'+tool.outilId+'/commentaires','POST',{texte:input.value,turnstileToken:check.get()});input.value='';message.textContent='Commentaire enregistré dans R2.';await refresh();}
         catch(error){message.textContent=error.message;}finally{button.disabled=false;check.reset();}
       });
     }
@@ -123,10 +136,13 @@
     try {
       const session=await api('/session');connected=session.autorise===true;
       const data=await api('/outils');
-      if(data.outils.length) { tools=data.outils;status.textContent=`${tools.length} fiches chargées depuis R2. Connexion autorisée.`; }
+      commentsByTool=new Map();
+      for(const comment of data.commentaires){if(!commentsByTool.has(comment.outilId))commentsByTool.set(comment.outilId,[]);commentsByTool.get(comment.outilId).push(comment);}
+      const savedTools=new Map(data.outils.map(tool=>[tool.outilId,tool]));
+      if(data.outils.length) { tools=initialTools.map(tool=>savedTools.get(tool.outilId)||tool);status.textContent=`${tools.length} fiches chargées depuis R2. Connexion autorisée.`; }
       else { tools=initialTools;status.textContent='R2 est vide. Initialise la liste une seule fois ; les fiches existantes ne seront jamais remplacées.'; }
       connect.hidden=connected;
-      init.hidden=!connected || data.outils.length>0;
+      init.hidden=!connected || initialTools.every(tool=>savedTools.has(tool.outilId));
       document.getElementById('test-refus').hidden=!connected || data.outils.length===0;
     } catch(error) { connected=false;connect.hidden=false;init.hidden=true;document.getElementById('test-refus').hidden=true;status.textContent=`${error.message} La liste affichée est la liste d’origine ; aucune sauvegarde cloud n’est simulée.`; }
     finally {render();reload.disabled=false;}
@@ -160,5 +176,7 @@
     } catch(error){output.textContent=error.message;}finally{button.disabled=false;}
   });
   reload.addEventListener('click',load);search.addEventListener('input',render);category.addEventListener('change',render);
-  render(); load();
+  render(); await load();
 })();
+
+export default application;

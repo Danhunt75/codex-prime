@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import initialTools from './initial-tools.js';
+import initialTools from './src/initial-tools.js';
+import { typesChamps, validateChamps } from './src/champs.js';
 
 const ID = /^outil-\d{3}$/;
 const knownTools = new Map(initialTools.map(t => [t.outilId, t]));
@@ -60,17 +61,6 @@ async function bodyJSON(request) {
   return body;
 }
 
-function validateFields(fields, expected) {
-  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) fail(400, 'Champs invalides.');
-  const names = Object.keys(expected);
-  if (Object.keys(fields).length !== names.length || names.some(k => typeof fields[k] !== 'string' || fields[k].length > 2500)) fail(400, 'Tous les champs existants doivent être conservés.');
-  const result = Object.fromEntries(names.map(k => [k, fields[k].trim()]));
-  if (!result.nom) fail(400, 'Le nom est obligatoire.');
-  try { const url = new URL(result.url); if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw Error(); } catch { fail(400, 'URL HTTP ou HTTPS valide requise.'); }
-  if (result.dateVerification && (!/^\d{4}-\d{2}-\d{2}$/.test(result.dateVerification) || !Number.isFinite(Date.parse(result.dateVerification)) || new Date(result.dateVerification).toISOString().slice(0,10) !== result.dateVerification)) fail(400, 'Date de vérification invalide.');
-  return result;
-}
-
 async function readAll(bucket, prefix) {
   const objects = []; let cursor;
   do {
@@ -108,15 +98,15 @@ export function createHandler({ identity = verifyAccess, turnstile = verifyTurns
       if (write) await identity(request.headers.get('Cf-Access-Jwt-Assertion'), env);
       if (!env.DATA) fail(503, 'Liaison DATA absente.');
       if (isList) {
-        const outils = await readAll(env.DATA, 'outils/');
-        return reply({ outils: outils.sort((a,b) => a.outilId.localeCompare(b.outilId)) });
+        const [outils, commentaires] = await Promise.all([readAll(env.DATA, 'outils/'), readAll(env.DATA, 'commentaires/')]);
+        return reply({ outils: outils.sort((a,b) => a.outilId.localeCompare(b.outilId)), commentaires: commentaires.sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)) });
       }
       const body = write ? await bodyJSON(request) : null;
       if (isInit) {
         await turnstile(body.turnstileToken, request, env);
         let created = 0;
         for (const tool of initialTools) {
-          const saved = await env.DATA.put(`outils/${tool.outilId}.json`, JSON.stringify({ ...tool, version: crypto.randomUUID(), updatedAt: new Date().toISOString() }), { ...options, onlyIf: { etagDoesNotMatch: '*' } });
+          const saved = await env.DATA.put(`outils/${tool.outilId}.json`, JSON.stringify({ ...tool, typesChamps: typesChamps(tool), version: crypto.randomUUID(), updatedAt: new Date().toISOString() }), { ...options, onlyIf: { etagDoesNotMatch: '*' } });
           if (saved) created++;
         }
         return reply({ crees: created, total: initialTools.length });
@@ -133,10 +123,12 @@ export function createHandler({ identity = verifyAccess, turnstile = verifyTurns
         if (!saved) fail(409, 'Réessaye l’envoi du commentaire.');
         return reply(comment, 201);
       }
-      const champs = validateFields(body.champs, current.champs);
+      let champs;
+      try { champs = validateChamps(body.champs, current); }
+      catch (error) { fail(400, error.message); }
       if (typeof body.version !== 'string' || body.version !== current.version) fail(409, 'La fiche a changé. Recharge les données avant de réessayer.');
       await turnstile(body.turnstileToken, request, env);
-      const updated = { ...current, champs, version: crypto.randomUUID(), updatedAt: new Date().toISOString() };
+      const updated = { ...current, champs, typesChamps: typesChamps(current), version: crypto.randomUUID(), updatedAt: new Date().toISOString() };
       // Atomic compare-and-swap in R2, including simultaneous requests that read the same version.
       const saved = await env.DATA.put(`outils/${id}.json`, JSON.stringify(updated), { ...options, onlyIf: { etagMatches: object.etag } });
       if (!saved) fail(409, 'Conflit : une autre modification vient d’être enregistrée. Recharge les données.');
