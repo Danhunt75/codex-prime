@@ -33,6 +33,39 @@ async function bodyJSON(request) { if (!request.headers.get('Content-Type')?.toL
 async function readAll(bucket, prefix) { const objects = []; let cursor; do { const page = await bucket.list({ prefix, cursor }); objects.push(...page.objects); cursor = page.truncated ? page.cursor : undefined; } while (cursor); const records = await Promise.all(objects.map(async o => { const obj = await bucket.get(o.key); return obj ? obj.json() : null; })); return records.filter(Boolean); }
 async function recordEdition(env, editor, action, target) { if (!editor?.email || !env.DATA) fail(500, 'Journalisation de la modification impossible.'); const entry = { id: crypto.randomUUID(), action, target, email: editor.email, date: new Date().toISOString() }; await env.DATA.put(`edition-audit/${entry.id}.json`, JSON.stringify(entry), options); }
 
+const editionHome = `<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Espace d’édition — Codex Prime</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; background: radial-gradient(ellipse at top right, #265549, transparent 62%), #102a24; color: #152c25; font: 1rem/1.6 system-ui, sans-serif }
+    main { width: min(100%, 46rem); padding: clamp(1.5rem, 6vw, 4rem); border-radius: 1.75rem; background: #fffaf0; box-shadow: 0 1.5rem 5rem #081c16a0 }
+    .brand { margin: 0; color: #31614e; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; font-size: .82rem }
+    h1 { margin: .6rem 0 1rem; font: 500 clamp(2.4rem, 7vw, 4.5rem)/1.04 Georgia, serif; letter-spacing: -.04em }
+    .intro { max-width: 39ch; color: #39544b }
+    nav { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-top: 2rem }
+    a { color: #205442; padding: .65rem 0; text-underline-offset: .25em }
+    a.primary { padding: .75rem 1.2rem; background: #164b3b; color: white; text-decoration: none; border-radius: .65rem; font-weight: 700 }
+    a.primary:hover { background: #25634e }
+    a:focus-visible { outline: 3px solid #92541f; outline-offset: 4px }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="brand">Codex Prime</p>
+    <h1>Espace d’édition</h1>
+    <p class="intro">Ta connexion est validée. Retrouve les fiches des outils et leurs commentaires pour mettre à jour le contenu du site.</p>
+    <nav aria-label="Actions">
+      <a class="primary" href="/edition/session">Ouvrir les fiches et commentaires →</a>
+      <a href="https://codex-prime-crl.pages.dev/">Retour au site public</a>
+    </nav>
+  </main>
+</body>
+</html>`;
+
 export function createHandler({ identity = verifyAccess, turnstile = verifyTurnstile } = {}) { return { async fetch(request, env) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin' }; const origin = request.headers.get('Origin'); const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers });
   try {
@@ -40,6 +73,21 @@ export function createHandler({ identity = verifyAccess, turnstile = verifyTurns
       const path = new URL(request.url).pathname; const edition = path === '/edition' || path.startsWith('/edition/');
       if (path === '/api/session' && request.method === 'GET') { await identity(request.headers.get('Cf-Access-Jwt-Assertion'), env); return reply({ autorise: true }); }
     if (edition && path === '/edition/session' && request.method === 'GET') { const editor = await identity(request.headers.get('Cf-Access-Jwt-Assertion'), env); if (request.headers.get('Accept')?.includes('text/html')) return Response.redirect(`${env.ALLOWED_ORIGIN}/outils.html`, 302); return reply({ autorise: true }); }
+    if (path === '/edition' || path === '/edition/') {
+      await identity(request.headers.get('Cf-Access-Jwt-Assertion'), env);
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        headers.Allow = 'GET, HEAD';
+        fail(405, 'Méthode non autorisée.');
+      }
+      return new Response(request.method === 'HEAD' ? null : editionHome, {
+        headers: {
+          ...headers,
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
+    }
     const routePath = edition ? path.replace(/^\/edition/, '/api') : path; const match = routePath.match(/^\/api\/outils\/(outil-\d{3})(\/commentaires)?$/); const id = match?.[1]; const isList = routePath === '/api/outils'; const isInit = routePath === '/api/initialiser'; if (!isList && !isInit && !match) fail(404, 'Route introuvable.'); if (id && (!ID.test(id) || !knownTools.has(id))) fail(404, 'Outil introuvable.');
     const allowed = isInit ? ['POST'] : isList ? ['GET'] : match[2] ? ['GET','POST'] : ['PUT']; if (!allowed.includes(request.method)) { headers.Allow = allowed.join(', '); fail(405, 'Méthode non autorisée.'); } const write = request.method !== 'GET'; const editor = (edition || write) ? await identity(request.headers.get('Cf-Access-Jwt-Assertion'), env) : null; if (!env.DATA) fail(503, 'Liaison DATA absente.');
     if (isList) { const [outils, commentaires] = await Promise.all([readAll(env.DATA, 'outils/'), readAll(env.DATA, 'commentaires/')]); return reply({ outils: outils.sort((a,b) => a.outilId.localeCompare(b.outilId)), commentaires: commentaires.sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)) }); }
