@@ -9,7 +9,7 @@
     "TURNSTILE_HOSTNAME": "codex-prime-crl.pages.dev",
     "TURNSTILE_ACTION": "soumission",
     "ACCESS_TEAM_DOMAIN": "codex-prime-crl-pages.cloudflareaccess.com",
-    "ACCESS_AUD": "PENDING_CLOUDFLARE_AUD"
+    "ACCESS_AUD": "2b2ed8468150d4108cea6988fd16d8576517eb4f4df477da30c6712976ca4326"
   },
   "r2_buckets": [
     {
@@ -33,7 +33,7 @@
         "TURNSTILE_HOSTNAME": "codex-prime-crl.pages.dev",
         "TURNSTILE_ACTION": "soumission",
         "ACCESS_TEAM_DOMAIN": "codex-prime-crl-pages.cloudflareaccess.com",
-        "ACCESS_AUD": "PENDING_CLOUDFLARE_AUD"
+        "ACCESS_AUD": "2b2ed8468150d4108cea6988fd16d8576517eb4f4df477da30c6712976ca4326"
       },
       "r2_buckets": [
         {
