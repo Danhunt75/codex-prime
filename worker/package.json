@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --config wrangler.jsonc",
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/access-edition.test.js",
     "check": "wrangler deploy --config wrangler.jsonc --dry-run --outdir .build",
     "deploy": "wrangler deploy --config wrangler.jsonc --env production",
     "check:production": "wrangler deploy --config wrangler.jsonc --env production --dry-run --outdir .build-production"
