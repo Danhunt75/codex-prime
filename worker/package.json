@@ -10,14 +10,13 @@
     "deploy": "wrangler deploy --config wrangler.jsonc --env production",
     "check:production": "wrangler deploy --config wrangler.jsonc --env production --dry-run --outdir .build-production"
   },
-  "dependencies": {
-    "jose": "^6.1.0"
-  },
   "devDependencies": {
     "wrangler": "^4.0.0",
-    "jsdom": "31.0.1"
+    "jsdom": "31.0.1",
+    "jose": "^6.1.0"
   },
   "engines": {
     "node": ">=24.15.0"
   }
 }
+

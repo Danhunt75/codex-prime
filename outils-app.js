@@ -37,7 +37,13 @@ const application = (async () => {
     if (!response.ok) throw Error(data.erreur || `Erreur ${response.status}`);
     return data;
   }
-  const send = (path, method, body) => api(path, { method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  async function editionApi(path, options = {}) {
+    if (!window.Consentement.autorise('gestion-locative')) throw Error('Services connectés désactivés.');
+    const response = await consentFetch(cfg.editionBaseUrl + path, { credentials:'include', redirect:'follow', ...options });
+    if (!response.headers.get('Content-Type')?.includes('application/json')) throw Error('Connexion requise : utilise « Se connecter », puis recharge les données.');
+    const data = await response.json(); if (!response.ok) throw Error(data.erreur || `Erreur ${response.status}`); return data;
+  }
+  const send = (path, method, body) => editionApi(path, { method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
   function widget(form) {
     const box = el('div'); box.className = 'turnstile-box'; form.append(box);
     let token = ''; let id;
@@ -145,7 +151,7 @@ const application = (async () => {
     }
     reload.disabled=true;
     try {
-      const session=await api('/session');connected=session.autorise===true;
+      const session=await editionApi('/session');connected=session.autorise===true;
       const data=await api('/outils');
       // Preserve comments while the page and the existing Worker are deployed separately.
       const commentaires=Array.isArray(data.commentaires)?data.commentaires:
@@ -179,10 +185,10 @@ const application = (async () => {
         ['Nom vide',path,'PUT',{...base,champs:{...tool.champs,nom:''}}],
         ['Commentaire vide',path+'/commentaires','POST',{texte:'',turnstileToken:''}]
       ]) {
-        const response=await consentFetch(cfg.apiBaseUrl+suffix,{method,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        const response=await consentFetch(cfg.editionBaseUrl+suffix,{method,credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
         results.push(`${name} : ${response.status} ${response.status===400?'✓':'ÉCHEC'}`);
       }
-      const unauthorized=await consentFetch('https://formation.75000dia.workers.dev/api'+path,{method:'PUT',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(base)});
+      const unauthorized=await consentFetch(cfg.editionBaseUrl+path,{method:'PUT',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(base)});
       results.push(`Sans connexion : ${unauthorized.status} ${[401,403].includes(unauthorized.status)?'✓':'ÉCHEC'}`);
       const after=await api('/outils');const commentsAfter=await api(path+'/commentaires');
       results.push(JSON.stringify(before)===JSON.stringify(after)&&JSON.stringify(commentsBefore)===JSON.stringify(commentsAfter)?'Données et commentaires inchangés ✓':'ÉCHEC : les données ont changé (vérifier aussi les autres onglets).');
