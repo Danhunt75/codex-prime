@@ -1,6 +1,6 @@
 /* Panneau autonome : aucun appel réseau avant un accord explicite. */
 (() => {
-  document.querySelectorAll('[data-consent-href="/api/connexion"]').forEach(link => { link.dataset.consentHref = 'https://formation.75000dia.workers.dev/edition/session'; });
+  if (location.hostname === 'codex-prime-crl.pages.dev') document.querySelectorAll('[data-consent-href="/api/connexion"]').forEach(link => { link.dataset.consentHref = 'https://formation.75000dia.workers.dev/edition/session'; });
   'use strict';
   const VERSION = '2026-12-03';
   const KEY = 'codex-prime-consentement';

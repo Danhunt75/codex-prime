@@ -4,6 +4,7 @@ import { typesChamps, validateChamps, MAX_FIELD_LENGTH } from './worker/src/cham
 const application = (async () => {
   'use strict';
   const cfg = window.OUTILS_CONFIG;
+  const editionBaseUrl = cfg.editionBaseUrl || cfg.apiBaseUrl;
   if (!window.Consentement?.autorise('gestion-locative')) return;
   const consentRequests = new AbortController();
   function consentFetch(url, options = {}) {
@@ -39,7 +40,7 @@ const application = (async () => {
   }
   async function editionApi(path, options = {}) {
     if (!window.Consentement.autorise('gestion-locative')) throw Error('Services connectés désactivés.');
-    const response = await consentFetch(cfg.editionBaseUrl + path, { credentials:'include', redirect:'follow', ...options });
+    const response = await consentFetch(editionBaseUrl + path, { credentials:'include', redirect:'follow', ...options });
     if (!response.headers.get('Content-Type')?.includes('application/json')) throw Error('Connexion requise : utilise « Se connecter », puis recharge les données.');
     const data = await response.json(); if (!response.ok) throw Error(data.erreur || `Erreur ${response.status}`); return data;
   }
@@ -185,10 +186,10 @@ const application = (async () => {
         ['Nom vide',path,'PUT',{...base,champs:{...tool.champs,nom:''}}],
         ['Commentaire vide',path+'/commentaires','POST',{texte:'',turnstileToken:''}]
       ]) {
-        const response=await consentFetch(cfg.editionBaseUrl+suffix,{method,credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        const response=await consentFetch(editionBaseUrl+suffix,{method,credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
         results.push(`${name} : ${response.status} ${response.status===400?'✓':'ÉCHEC'}`);
       }
-      const unauthorized=await consentFetch(cfg.editionBaseUrl+path,{method:'PUT',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(base)});
+      const unauthorized=await consentFetch(editionBaseUrl+path,{method:'PUT',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(base)});
       results.push(`Sans connexion : ${unauthorized.status} ${[401,403].includes(unauthorized.status)?'✓':'ÉCHEC'}`);
       const after=await api('/outils');const commentsAfter=await api(path+'/commentaires');
       results.push(JSON.stringify(before)===JSON.stringify(after)&&JSON.stringify(commentsBefore)===JSON.stringify(commentsAfter)?'Données et commentaires inchangés ✓':'ÉCHEC : les données ont changé (vérifier aussi les autres onglets).');
