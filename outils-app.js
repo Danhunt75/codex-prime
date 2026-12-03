@@ -4,6 +4,15 @@ import { typesChamps, validateChamps, MAX_FIELD_LENGTH } from './worker/src/cham
 const application = (async () => {
   'use strict';
   const cfg = window.OUTILS_CONFIG;
+  if (!window.Consentement?.autorise('gestion-locative')) return;
+  const consentRequests = new AbortController();
+  function consentFetch(url, options = {}) {
+    if (!window.Consentement.autorise('gestion-locative')) throw Error('Services connectés désactivés.');
+    return fetch(url, { ...options, signal:consentRequests.signal });
+  }
+  window.addEventListener('consentement-change', event => {
+    if (!event.detail.autorise) consentRequests.abort();
+  });
   const isCloudflarePages = location.hostname === 'codex-prime-crl.pages.dev';
   let tools = initialTools;
   let commentsByTool = new Map();
@@ -21,7 +30,8 @@ const application = (async () => {
     return node;
   }
   async function api(path, options) {
-    const response = await fetch(cfg.apiBaseUrl + path, { credentials:'same-origin', redirect:'follow', ...options });
+    if (!window.Consentement.autorise('gestion-locative')) throw Error('Services connectés désactivés.');
+    const response = await consentFetch(cfg.apiBaseUrl + path, { credentials:'same-origin', redirect:'follow', ...options });
     if (!response.headers.get('Content-Type')?.includes('application/json')) throw Error('Connexion requise : utilise « Se connecter », puis recharge les données.');
     const data = await response.json();
     if (!response.ok) throw Error(data.erreur || `Erreur ${response.status}`);
@@ -32,6 +42,7 @@ const application = (async () => {
     const box = el('div'); box.className = 'turnstile-box'; form.append(box);
     let token = ''; let id;
     const mount = () => {
+      if (!window.Consentement.autorise('gestion-locative')) return;
       if (!box.isConnected || id !== undefined) return;
       if (!window.turnstile) { box.textContent = 'Chargement de la vérification anti-robot…'; return; }
       box.textContent = '';
@@ -168,10 +179,10 @@ const application = (async () => {
         ['Nom vide',path,'PUT',{...base,champs:{...tool.champs,nom:''}}],
         ['Commentaire vide',path+'/commentaires','POST',{texte:'',turnstileToken:''}]
       ]) {
-        const response=await fetch(cfg.apiBaseUrl+suffix,{method,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        const response=await consentFetch(cfg.apiBaseUrl+suffix,{method,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
         results.push(`${name} : ${response.status} ${response.status===400?'✓':'ÉCHEC'}`);
       }
-      const unauthorized=await fetch('https://formation.75000dia.workers.dev/api'+path,{method:'PUT',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(base)});
+      const unauthorized=await consentFetch('https://formation.75000dia.workers.dev/api'+path,{method:'PUT',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(base)});
       results.push(`Sans connexion : ${unauthorized.status} ${[401,403].includes(unauthorized.status)?'✓':'ÉCHEC'}`);
       const after=await api('/outils');const commentsAfter=await api(path+'/commentaires');
       results.push(JSON.stringify(before)===JSON.stringify(after)&&JSON.stringify(commentsBefore)===JSON.stringify(commentsAfter)?'Données et commentaires inchangés ✓':'ÉCHEC : les données ont changé (vérifier aussi les autres onglets).');
@@ -183,3 +194,4 @@ const application = (async () => {
 })();
 
 export default application;
+

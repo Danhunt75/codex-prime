@@ -1,0 +1,14 @@
+#consentement{color-scheme:light;box-sizing:border-box;width:min(42rem,calc(100% - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;border:2px solid #163b34;border-radius:12px;padding:clamp(20px,4vw,32px);background:#fff;color:#172d28;font:1rem/1.6 system-ui,sans-serif;box-shadow:0 12px 60px #0005}
+#consentement::backdrop{background:#0009}
+#consentement h2{color:#172d28;font-size:1.6rem;line-height:1.3;margin:0 0 1rem}
+#consentement p{color:#172d28}
+#consentement a{color:#075c50;text-decoration:underline}
+#consentement [hidden]{display:none!important}
+#consentement button{box-sizing:border-box;cursor:pointer;min-height:48px;border:2px solid #075c50;border-radius:6px;padding:10px 14px;background:#075c50;color:#fff;font:700 1rem/1.4 system-ui,sans-serif}
+#consentement button:hover{background:#123d34;border-color:#123d34}
+#consentement :focus-visible{outline:3px solid #923300;outline-offset:4px}
+.consentement-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.consentement-usage{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;margin:20px 0;font-weight:650}
+#consentement input{appearance:auto;width:24px;height:24px;accent-color:#075c50;vertical-align:middle;cursor:pointer}
+.consentement-status{font-size:1rem}
+@media(max-width:540px){.consentement-actions{grid-template-columns:1fr}}

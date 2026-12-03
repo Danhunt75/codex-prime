@@ -13,7 +13,7 @@ async function eventually(predicate){
  const deadline=Date.now()+2000;
  while(!predicate()){if(Date.now()>deadline)assert.fail('Le résultat attendu n’est pas apparu.');await delay(5);}
 }
-async function mount(t,{authorized=true,custom=false,comment=false,commentsForEveryTool=false,partial=false,legacyAPI=false}={}){
+async function mount(t,{authorized=true,custom=false,comment=false,commentsForEveryTool=false,partial=false,legacyAPI=false,consent=true}={}){
  const env={DATA:new Bucket(),ALLOWED_ORIGIN:origin};
  const handler=createHandler({identity:async token=>{if(token!=='authorized')throw Object.assign(Error('Connexion requise'),{status:401});},turnstile:async token=>{assert.equal(token,'valid');}});
  const call=(path,method='GET',body)=>handler.fetch(new Request(origin+'/api'+path,{method,headers:{'Content-Type':'application/json','Cf-Access-Jwt-Assertion':'authorized'},...(body?{body:JSON.stringify(body)}:{})}),env);
@@ -26,6 +26,7 @@ async function mount(t,{authorized=true,custom=false,comment=false,commentsForEv
  const dom=new JSDOM(html,{url:origin+'/outils.html'}),requests=[];
  const originals=new Map(['window','document','location','fetch'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
  Object.assign(globalThis,{window:dom.window,document:dom.window.document,location:dom.window.location});
+ dom.window.Consentement={autorise:()=>consent};
  dom.window.OUTILS_CONFIG={apiBaseUrl:'/api',turnstileSiteKey:'public-test-key',turnstileAction:'soumission'};
  dom.window.turnstile={render(_box,options){options.callback('valid');return 1;},reset(){}};
  globalThis.fetch=async(path,options={})=>{
@@ -44,6 +45,17 @@ test('la page charge les commentaires avec les fiches et affiche le texte sans e
  assert.deepEqual(requests.map(request=>request.path),['/api/session','/api/outils']);
  const row=document.querySelector('[data-outil-id="outil-001"]');assert.equal(row.querySelector('.comment p').textContent,texte);assert.equal(row.querySelector('.comment img'),null);
  assert.equal(document.querySelector('[data-outil-id="outil-002"] .comment'),null);assert.equal(document.querySelectorAll('[data-outil-id]').length,31);
+});
+test('sans accord, même une importation directe de l’application ne contacte pas l’API',async t=>{
+ const{requests}=await mount(t,{consent:false});assert.equal(requests.length,0);
+});
+test('retrait : le bouton de rechargement ne lance plus de requête API',async t=>{
+ const{requests,dom,document}=await mount(t);
+ dom.window.Consentement={autorise:()=>false};
+ dom.window.dispatchEvent(new dom.window.CustomEvent('consentement-change',{detail:{autorise:false}}));
+ const before=requests.length;document.getElementById('reload-tools').click();
+ await eventually(()=>document.getElementById('cloud-status').textContent.includes('désactivés'));
+ assert.equal(requests.length,before);
 });
 test('le formulaire préremplit tous les champs et envoie leurs types exacts, puis recharge sans toucher B',async t=>{
  const{document,dom,env,requests}=await mount(t,{custom:true,comment:true});
@@ -98,3 +110,4 @@ test('la page lit aussi les commentaires au chargement avec le Worker existant a
  assert.equal(requests.filter(request=>request.path.endsWith('/commentaires')).length,31);
  assert.equal(document.querySelector('[data-outil-id="outil-002"] .comment'),null);
 });
+
