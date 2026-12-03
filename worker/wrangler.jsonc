@@ -7,7 +7,9 @@
   "vars": {
     "ALLOWED_ORIGIN": "https://codex-prime-crl.pages.dev",
     "TURNSTILE_HOSTNAME": "codex-prime-crl.pages.dev",
-    "TURNSTILE_ACTION": "soumission"
+    "TURNSTILE_ACTION": "soumission",
+    "ACCESS_TEAM_DOMAIN": "codex-prime-crl-pages.cloudflareaccess.com",
+    "ACCESS_AUD": "PENDING_CLOUDFLARE_AUD"
   },
   "r2_buckets": [
     {
@@ -29,7 +31,9 @@
       "vars": {
         "ALLOWED_ORIGIN": "https://codex-prime-crl.pages.dev",
         "TURNSTILE_HOSTNAME": "codex-prime-crl.pages.dev",
-        "TURNSTILE_ACTION": "soumission"
+        "TURNSTILE_ACTION": "soumission",
+        "ACCESS_TEAM_DOMAIN": "codex-prime-crl-pages.cloudflareaccess.com",
+        "ACCESS_AUD": "PENDING_CLOUDFLARE_AUD"
       },
       "r2_buckets": [
         {
@@ -41,3 +45,4 @@
     }
   }
 }
+
