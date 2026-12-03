@@ -1,5 +1,27 @@
 # Codex Prime
 
+## Traceurs
+
+Version du panneau : **2026-12-03**. Inventaire des sources, et non relevé des cookies en production :
+
+| Élément | Déclenchement | Stockage / durée |
+| --- | --- | --- |
+| Choix du panneau | Enregistrer, accepter, refuser ou Échap | localStorage `codex-prime-consentement` : version, date, expiration, usages ; six mois calendaires maximum, refus compris |
+| Application connectée, API R2, Turnstile | Oui pour « Suivi de gestion locative » | Fiches/commentaires côté serveur ; Turnstile et ses stockages effectifs restent à relever en production |
+| Connexion Cloudflare Access | Oui puis navigation volontaire vers la connexion | Cookies de session selon configuration Access, non effacés par le panneau |
+| Vidéo intégrée | Oui puis bouton « Afficher la vidéo » | Aucune vidéo actuellement ; futur lecteur dans un template inerte |
+| Publicité, audience, police distante | Absentes des sources | Aucun ajout |
+
+Voir [cookies.html](cookies.html) pour les destinataires, limites, retrait et stockage par origine. Le libellé « Suivi de gestion locative » est celui demandé ; le dépôt contient un atelier de fiches et commentaires, pas une application locative. Les ressources locales du site et du panneau chargent normalement ; aucun service optionnel ne doit charger avant accord. Les traitements et injections de l’hébergeur restent à contrôler sur le domaine publié.
+
+### Intégration du consentement
+
+`consentement.js` et `consentement.css` sont autonomes, sans dépendance de production. Toutes les pages ont un lien de pied de page avec repli vers `cookies.html` sans JavaScript. Le dialogue natif assure la modalité et le clavier ; son événement `cancel` (Échap) refuse tout. Le retrait recharge la page pour décharger les scripts tiers et annule les requêtes applicatives en cours ; il ne supprime pas les données déjà envoyées ni la session Access. La synchronisation entre onglets et l’expiration pendant une page ouverte sont prises en compte.
+
+Les scripts optionnels doivent rester dans `<template data-consent-service="gestion-locative">`, sans ressource active, préchargement ou préconnexion ailleurs. Une vidéo se déclare avec `<template data-consent-video><iframe src="https://…" title="Titre de la vidéo" allowfullscreen></iframe></template>` : le modèle ne charge rien ; le panneau fournit le bouton. Ne pas utiliser d’iframe active ou de miniature distante hors du modèle. Après une modification de la liste des usages ou services, changer la version du panneau et la documentation.
+
+L’application conserve toutes ses protections serveur Access et Turnstile. Aucun déploiement Worker, changement de ressources ou migration de données n’est nécessaire pour ce panneau.
+
 Site HTML existant : https://codex-prime-crl.pages.dev/ — outils : https://codex-prime-crl.pages.dev/outils.html.
 
 ## État de l’exercice R2
@@ -110,3 +132,4 @@ Contrôle en lecture du 2 décembre 2026 : le bucket `formation-s4-donnees-codex
 La liaison `DATA` du Worker `formation` pointe sur ce bucket. Le code publié de `formation` contient déjà l’API des outils, le stockage R2, la validation Access et Turnstile ; il ne s’agit pas du site Pages relié à GitHub. L’écart de nom avec le Worker `codex-prime-api` de l’énoncé est explicite et l’environnement de production garde `formation` pour conserver l’installation existante.
 
 Le widget Turnstile `codex-prime`, mode Managed, autorise exactement `codex-prime-crl.pages.dev`. Sa clé publique correspond à `outils-config.js`, l’action vaut `soumission` et le secret serveur est présent. Aucun de ces réglages n’a été modifié. La vérification d’un véritable parcours connecté reste à effectuer après déploiement.
+

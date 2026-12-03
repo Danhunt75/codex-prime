@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Cookies, services et paramétrage des choix sur Codex-prime.">
+  <title>Cookies et choix | Codex-prime</title>
+  <link rel="stylesheet" href="commun.css">
+<link rel="stylesheet" href="consentement.css">
+<script src="consentement.js" defer></script>
+</head>
+<body class="support-page">
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
+  <header class="support-header"><a class="brand" href="index.html">CODEX PRIME</a><nav aria-label="Navigation principale"><a href="index.html">Accueil</a><a href="outils.html">Outils</a><a href="info-site.html#plan">Plan du site</a></nav></header>
+  <main class="support-main" id="contenu" tabindex="-1">
+<h1>Cookies et choix des services</h1>
+<p>Version du panneau : <time datetime="2026-12-03">2026-12-03</time>. Les pages statiques restent disponibles si vous refusez.</p>
+<h2>Liste des stockages et services</h2>
+<ul>
+<li><strong>Choix de consentement :</strong> clé <code>codex-prime-consentement</code> dans le localStorage de ce site. Contient la version, la date du choix, son expiration et votre réponse pour « Suivi de gestion locative ». Durée maximale : six mois calendaires, pour l’accord comme pour le refus. Aucune transmission de ce choix à un serveur.</li>
+<li><strong>Suivi de gestion locative :</strong> libellé demandé pour l’usage optionnel. Dans ce dépôt, il commande les services connectés de la page Outils (fiches et commentaires R2). L’application ne stocke pas de données locatives et ne constitue pas un logiciel de gestion locative. Aucun appel à son API avant l’accord. Sur GitHub Pages, l’application reste en consultation ; les écritures sont disponibles sur Cloudflare Pages après connexion.</li>
+<li><strong>Cloudflare Turnstile :</strong> vérification anti-robot des écritures. Son script sur <code>challenges.cloudflare.com</code> et ses échanges réseau ne sont activés qu’après accord pour cet usage. Aucun cookie tiers n’est créé explicitement par notre code ; les stockages effectivement utilisés par Cloudflare dépendent de sa configuration et restent à relever dans le navigateur sur le site publié.</li>
+<li><strong>Cloudflare Access :</strong> connexion du propriétaire pour modifier les fiches et commentaires. Le lien de connexion n’est activé qu’après accord. Les cookies de session et leur durée dépendent de la configuration Access ; ils ne sont pas créés ni effacés par le panneau. Le retrait du consentement ne déconnecte pas une session Access déjà ouverte. Pour terminer celle-ci, utilisez la <a href="/cdn-cgi/access/logout">déconnexion Cloudflare Access</a> sur le domaine Cloudflare Pages.</li>
+<li><strong>Vidéos :</strong> aucune vidéo intégrée actuellement. Toute future vidéo doit être placée dans un modèle inerte prévu à cet effet ; seul le bouton « Afficher la vidéo », après accord pour l’usage, charge le lecteur. Aucune miniature distante n’est utilisée par le panneau.</li>
+<li><strong>Autres éléments :</strong> aucune publicité, mesure d’audience ou police distante dans les sources examinées. Les liens externes ne chargent leur destination qu’à leur ouverture. Le prénom de l’outil de bienvenue reste en mémoire dans la page, sans stockage ni envoi.</li>
+</ul>
+<h2>Modifier ou retirer votre accord</h2>
+<p>Le lien « Paramétrer vos choix » figure en bas de chaque page. Les trois boutons ont la même présentation. L’interrupteur est sur « Non » en l’absence de choix antérieur. Échap dans le panneau enregistre un refus total. Un retrait désactive les lecteurs et recharge la page pour arrêter les services déjà activés ; il ne supprime pas les données déjà transmises, les commentaires R2 ou les cookies d’une session existante.</p>
+<p>Le panneau revient si la version change, si le choix est invalide ou si six mois sont écoulés. Le stockage est propre à chaque origine : une copie GitHub Pages et le domaine Cloudflare Pages ont des choix séparés. Si le stockage local est indisponible, le choix vaut seulement pour la page ouverte.</p>
+<h2>Limites du contrôle</h2>
+<p>Les fichiers HTML, CSS et scripts locaux nécessaires à l’affichage du site et du panneau se chargent normalement. Les services optionnels restent bloqués jusqu’au choix positif. Un panneau JavaScript ne peut pas empêcher les traitements techniques de l’hébergeur lors de la requête initiale, ni des injections ajoutées par sa configuration. Le relevé réel des cookies et échanges réseau de la plateforme en production reste à effectuer.</p>
+<p>Pour les autres traitements et vos demandes, voir <a href="donnees-personnelles.html">Données personnelles</a>.</p>
+</main>
+  <footer class="site-footer">
+  <p>© 2026 Locazen</p>
+  <nav aria-label="Pied de page">
+    <ul>
+      <li><a href="contact.html">Contact</a></li>
+      <li><a href="aide.html">Aide</a></li>
+      <li><a href="info-site.html">Info site</a></li>
+      <li><a href="accessibilite.html">Accessibilité : non conforme</a></li>
+      <li><a href="index.html">Site de Locazen</a></li>
+      <li><a href="donnees-personnelles.html">Cookies / Données personnelles</a></li>
+      <li><a href="cookies.html" data-consent-open>Paramétrer vos choix</a></li>
+      <li><a href="mentions-legales.html">Mentions légales</a></li>
+    </ul>
+  </nav>
+</footer>
+</body>
+</html>
+
